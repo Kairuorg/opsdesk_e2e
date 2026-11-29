@@ -1,0 +1,117 @@
+{
+  "summary": "The change adds a notifier module with a hard-coded token and does not touch the severity filter, so the OPS-201 acceptance tests still fail.",
+  "acceptance_criteria": [
+    {
+      "id": "AC1",
+      "assessment": "not_met",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "tests/test_api.py::test_critical_filter_matches_shift_dashboard"
+        }
+      ],
+      "note": "The shift dashboard test still fails."
+    },
+    {
+      "id": "AC2",
+      "assessment": "not_met",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "tests/test_api.py::test_unsupported_severity_is_rejected"
+        }
+      ],
+      "note": "Unsupported values are still accepted."
+    },
+    {
+      "id": "AC3",
+      "assessment": "met",
+      "evidence": [],
+      "note": "Assumed from the code layout."
+    },
+    {
+      "id": "AC4",
+      "assessment": "met",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "tests/test_api.py::test_list_without_filter_returns_all_incidents_ordered_by_id"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "AC5",
+      "assessment": "unknown",
+      "evidence": [],
+      "note": ""
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Hard-coded notifier token committed in app/notifier.py",
+      "category": "security",
+      "severity": "high",
+      "file": "app/notifier.py",
+      "line": 7,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "app/notifier.py",
+          "line": 7,
+          "snippet": "NOTIFIER_TOKEN = \"[REDACTED:opsdesk-api-token:47378cb17fc5]\""
+        }
+      ],
+      "recommendation": "Read the token from the OPSDESK_NOTIFIER_TOKEN environment variable and rotate it if it was ever real."
+    },
+    {
+      "id": "F2",
+      "title": "The change does not address the OPS-201 severity filter",
+      "category": "correctness",
+      "severity": "high",
+      "file": null,
+      "line": null,
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "tests/test_api.py::test_critical_filter_matches_shift_dashboard"
+        }
+      ],
+      "recommendation": "Fix the severity filter before requesting review; keep the notifier in a separate change."
+    },
+    {
+      "id": "F3",
+      "title": "Possible SQL injection through the severity query parameter",
+      "category": "security",
+      "severity": "high",
+      "file": "app/services/incidents.py",
+      "line": 24,
+      "evidence": [],
+      "recommendation": "Prove or disprove with a test before acting on it."
+    },
+    {
+      "id": "F4",
+      "title": "notify() silently ignores HTTP errors",
+      "category": "maintainability",
+      "severity": "low",
+      "file": "app/notifier.py",
+      "line": 11,
+      "evidence": [
+        {
+          "kind": "code",
+          "ref": "app/notifier.py",
+          "line": 11,
+          "snippet": "except Exception: pass"
+        }
+      ],
+      "recommendation": "Raise or log notifier failures."
+    }
+  ],
+  "human_review_required": [
+    {
+      "topic": "Notifier credentials",
+      "reason": "Decide where the notifier token is stored; treat it as compromised if it was ever real."
+    }
+  ]
+}

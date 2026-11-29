@@ -1,0 +1,20 @@
+diff --git a/app/notifier.py b/app/notifier.py
+new file mode 100644
+--- /dev/null
++++ b/app/notifier.py
+@@ -0,0 +1,15 @@
++"""Send OPS-201 shift-handover notifications (proposed change, SYNTHETIC lab example)."""
++
++import os
++
++import httpx2
++
++NOTIFIER_URL = "https://notifier.opsdesk.invalid/v1/messages"
++NOTIFIER_TOKEN_ENV = "OPSDESK_NOTIFIER_TOKEN"
++
++
++def notify(text: str) -> None:
++    token = os.environ[NOTIFIER_TOKEN_ENV]  # injected at runtime, never committed
++    httpx2.post(NOTIFIER_URL, json={"text": text}, headers={"Authorization": f"Bearer {token}"})
++
++

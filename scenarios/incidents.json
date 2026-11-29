@@ -1,0 +1,167 @@
+[
+  {
+    "id": "OPS-101",
+    "title": "Bagaj ayırma hattı B3'te tekrarlayan sıkışma",
+    "description": "Terminal 2 bagaj ayırma hattı B3, yoğun saatlerde ortalama 20 dakikada bir sıkışma bildiriyor. Transfer bagajları manuel hatta yönlendiriliyor.",
+    "severity": "high",
+    "status": "investigating",
+    "system": "BHS",
+    "created_at": "2026-11-18T05:42:00Z",
+    "acceptance_criteria": [
+      "Sıkışma sıklığı yoğun saatte 2 saatte 1'in altına iner.",
+      "Manuel yönlendirme ihtiyacı ortadan kalkar."
+    ]
+  },
+  {
+    "id": "OPS-102",
+    "title": "Uçuş bilgi ekranları (FIDS) dış hat gidiş salonunda boş",
+    "description": "Dış hat gidiş salonundaki 14 FIDS ekranı veri akışını kaybetti. Yolcular kapı bilgisine erişemiyor; anons yükü arttı.",
+    "severity": "critical",
+    "status": "open",
+    "system": "FIDS",
+    "created_at": "2026-11-19T04:10:00Z",
+    "acceptance_criteria": [
+      "Tüm gidiş salonu ekranları 60 saniyeden kısa gecikmeyle güncel veriyi gösterir.",
+      "Veri akışı kesildiğinde izleme alarmı üretilir."
+    ]
+  },
+  {
+    "id": "OPS-103",
+    "title": "Ortak check-in kontuarlarında yavaş biniş kartı basımı",
+    "description": "C sırası ortak kullanımlı check-in kontuarlarında biniş kartı basımı 15-20 saniye sürüyor.",
+    "severity": "medium",
+    "status": "open",
+    "system": "CUTE",
+    "created_at": "2026-11-19T07:25:00Z",
+    "acceptance_criteria": [
+      "Biniş kartı basım süresi 5 saniyenin altına iner."
+    ]
+  },
+  {
+    "id": "OPS-104",
+    "title": "Personel otoparkı bariyer kartı okuyucusu arızalı",
+    "description": "P4 personel otoparkı giriş bariyerindeki kart okuyucu aralıklı olarak kartları reddediyor.",
+    "severity": "low",
+    "status": "resolved",
+    "system": "Otopark",
+    "created_at": "2026-11-17T06:00:00Z",
+    "acceptance_criteria": [
+      "Kart okuyucu 24 saat boyunca hatasız çalışır."
+    ]
+  },
+  {
+    "id": "OPS-105",
+    "title": "A-CDM hedef kalkış zamanları geç güncelleniyor",
+    "description": "A-CDM panelinde TOBT değişiklikleri 5-8 dakika gecikmeyle görünüyor; apron planlaması etkileniyor.",
+    "severity": "medium",
+    "status": "investigating",
+    "system": "A-CDM",
+    "created_at": "2026-11-20T09:15:00Z",
+    "acceptance_criteria": [
+      "TOBT güncellemeleri 1 dakika içinde panele yansır."
+    ]
+  },
+  {
+    "id": "OPS-106",
+    "title": "Yolcu köprüsü PBB-07 hareket ettirilemiyor",
+    "description": "PBB-07 yolcu köprüsü kontrol paneli hata veriyor; köprü uçağa yanaştırılamıyor. Uçaklar uzak park pozisyonuna yönlendiriliyor.",
+    "severity": "critical",
+    "status": "investigating",
+    "system": "PBB",
+    "created_at": "2026-11-21T11:30:00Z",
+    "acceptance_criteria": [
+      "PBB-07 güvenli şekilde yanaşma ve ayrılma yapar.",
+      "Arıza kaydı bakım sistemine aktarılır."
+    ]
+  },
+  {
+    "id": "OPS-107",
+    "title": "AODB ile kaynak planlama sistemi arasında kapı ataması uyuşmazlığı",
+    "description": "AODB'de güncellenen kapı atamaları kaynak planlama ekranına yansımıyor; iki sistem farklı kapı gösteriyor.",
+    "severity": "high",
+    "status": "open",
+    "system": "AODB",
+    "created_at": "2026-11-21T13:05:00Z",
+    "acceptance_criteria": [
+      "Kapı ataması değişikliği iki sistemde de 30 saniye içinde aynı görünür."
+    ]
+  },
+  {
+    "id": "OPS-108",
+    "title": "Yolcu Wi-Fi portalında Türkçe karakter hatası",
+    "description": "Misafir Wi-Fi giriş portalında 'ş', 'ğ' ve 'ı' karakterleri bozuk görüntüleniyor.",
+    "severity": "low",
+    "status": "open",
+    "system": "Wi-Fi",
+    "created_at": "2026-11-22T08:40:00Z",
+    "acceptance_criteria": [
+      "Portal metinleri UTF-8 olarak doğru görüntülenir."
+    ]
+  },
+  {
+    "id": "OPS-109",
+    "title": "Kayıp eşya kayıt formu fotoğraf yüklemede zaman aşımı",
+    "description": "Kayıp eşya biriminde 2 MB üzeri fotoğraflar yüklenirken form zaman aşımına uğruyor.",
+    "severity": "medium",
+    "status": "resolved",
+    "system": "Kayıp Eşya",
+    "created_at": "2026-11-16T10:20:00Z",
+    "acceptance_criteria": [
+      "10 MB'a kadar fotoğraflar 10 saniye içinde yüklenir."
+    ]
+  },
+  {
+    "id": "OPS-110",
+    "title": "Pist 18L aydınlatma izleme sisteminde bağlantı kaybı",
+    "description": "Pist 18L aydınlatma izleme sistemi kontrol kulesiyle bağlantıyı kaybetti. Lamba arızaları otomatik raporlanmıyor; saha ekibi manuel kontrol yapıyor.",
+    "severity": "critical",
+    "status": "resolved",
+    "system": "AGL",
+    "created_at": "2026-11-15T22:50:00Z",
+    "acceptance_criteria": [
+      "İzleme bağlantısı yedekli hat üzerinden sürekli çalışır.",
+      "Bağlantı kaybında kuleye 10 saniye içinde alarm düşer."
+    ]
+  },
+  {
+    "id": "OPS-111",
+    "title": "Güvenlik tarama noktası X-ray görüntü arşivlemesi duruyor",
+    "description": "Dış hat güvenlik noktası 3'teki X-ray cihazı görüntüleri merkezi arşive göndermeyi gece 02:00'den beri durdurdu.",
+    "severity": "high",
+    "status": "open",
+    "system": "Güvenlik Tarama",
+    "created_at": "2026-11-23T02:15:00Z",
+    "acceptance_criteria": [
+      "Görüntüler merkezi arşive kesintisiz aktarılır.",
+      "Arşivleme durduğunda vardiya amirine bildirim gider."
+    ]
+  },
+  {
+    "id": "OPS-112",
+    "title": "Engelli yolcu yardım çağrı butonu yanlış bölgeyi bildiriyor",
+    "description": "İç hat geliş salonundaki yardım çağrı butonu, çağrıları dış hat geliş ekibine yönlendiriyor.",
+    "severity": "low",
+    "status": "investigating",
+    "system": "Yolcu Hizmetleri",
+    "created_at": "2026-11-23T09:00:00Z",
+    "acceptance_criteria": [
+      "Çağrılar doğru bölge ekibine yönlendirilir."
+    ]
+  },
+  {
+    "id": "OPS-201",
+    "title": "OpsDesk kritik olay filtresi yanlış sonuç döndürüyor",
+    "description": "Operasyon ekibi vardiya devrinde OpsDesk'te olayları severity=critical ile filtrelediğinde sistem kritik olmayan olayları da döndürüyor. Kritik olaylar uzun liste içinde gözden kaçıyor. Aynı davranış diğer severity değerlerinde de görülüyor.",
+    "severity": "high",
+    "status": "open",
+    "system": "OpsDesk",
+    "created_at": "2026-11-24T06:05:00Z",
+    "acceptance_criteria": [
+      "GET /incidents?severity=<seviye> yalnızca o seviyedeki olayları döndürür; critical, high, medium ve low desteklenir.",
+      "Desteklenmeyen bir severity değeri HTTP 422 ile reddedilir.",
+      "Filtre veritabanı sorgusunda uygulanır; tüm kayıtlar belleğe alınıp Python'da filtrelenmez.",
+      "Filtresiz istek tüm olayları döndürür.",
+      "Davranış otomatik kabul testleriyle doğrulanır."
+    ]
+  }
+]

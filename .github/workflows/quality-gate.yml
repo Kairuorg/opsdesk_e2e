@@ -1,0 +1,281 @@
+# OpsDesk quality gate: deterministic tests and security checks for every pull request to main.
+#
+# Security model (see docs/github-setup.md):
+# - Triggered by `pull_request`, never `pull_request_target`: fork pull requests get a read-only
+#   GITHUB_TOKEN and no repository secrets. This workflow uses no secrets and calls no model.
+# - The pull request's code is assumed hostile. It is executed in ONE job only (`gates-tests`).
+#   The security gates and the final decision run the TARGET branch's copy of scripts/quality_gate.py
+#   (a worktree of the base commit, `python -I`), so a pull request cannot weaken the rules that judge it.
+# - Nothing is installed before the dependency gate has passed; installation is hash-checked and
+#   wheel-only (no setup.py from any package runs).
+# - The required status check is the job named `quality-gate`. It always runs and fails closed:
+#   a gate that did not run counts as BLOCK.
+# - A pull request can still edit this file. That is caught by the gate-integrity check and must be
+#   stopped by CODEOWNERS review + required approval; CI alone cannot protect its own definition.
+
+name: Quality Gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_NO_INPUT: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+  REPORTS: ${{ github.workspace }}/reports/ci
+
+jobs:
+  # ------------------------------------------------------------------------------------------------
+  # Gates D, E (+ gate integrity). Reads the change with git; never executes the pull request's code.
+  # ------------------------------------------------------------------------------------------------
+  gates-security:
+    name: gates-security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      base: ${{ steps.context.outputs.base }}
+      head: ${{ steps.context.outputs.head }}
+      dependencies: ${{ steps.deps.outcome }}
+    steps:
+      - name: Check out the change (no credentials kept)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Resolve base and head commits
+        id: context
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          head="$(git rev-parse HEAD)"
+          case "$EVENT_NAME" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$PUSH_BEFORE" ;;
+            *) base="" ;;   # workflow_dispatch: check every tracked file
+          esac
+          if [ -n "$base" ] && ! git cat-file -e "${base}^{commit}" 2>/dev/null; then base=""; fi
+          if [ "$base" = "0000000000000000000000000000000000000000" ]; then base=""; fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          echo "event=$EVENT_NAME base=${base:-<none: full scan>} head=$head"
+
+      - name: Prepare the trusted gate engine (target branch copy)
+        env:
+          BASE: ${{ steps.context.outputs.base }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BASE" ] && git cat-file -e "$BASE:scripts/quality_gate.py" 2>/dev/null; then
+            git worktree add --detach "$RUNNER_TEMP/trusted" "$BASE"
+            echo "Gate engine: base commit $BASE"
+          else
+            git worktree add --detach "$RUNNER_TEMP/trusted" HEAD
+            echo "::warning::Gate engine taken from the change itself (bootstrap or manual run)"
+          fi
+          # The dependency gate needs `packaging`; install only that, hash-checked, from the trusted copy.
+          python -m pip install --quiet --require-hashes --only-binary=:all: --no-deps \
+            -r "$RUNNER_TEMP/trusted/ci/requirements-gate.txt"
+
+      - name: Gate D - Secret scan
+        id: secrets
+        env:
+          BASE: ${{ steps.context.outputs.base }}
+          HEAD_SHA: ${{ steps.context.outputs.head }}
+        run: python -I "$RUNNER_TEMP/trusted/scripts/quality_gate.py" secrets --repo . --base "$BASE" --head "$HEAD_SHA" --out "$REPORTS"
+
+      - name: Gate E - Dependency security
+        id: deps
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ steps.context.outputs.base }}
+          HEAD_SHA: ${{ steps.context.outputs.head }}
+        run: python -I "$RUNNER_TEMP/trusted/scripts/quality_gate.py" deps --repo . --base "$BASE" --head "$HEAD_SHA" --out "$REPORTS"
+
+      - name: Gate integrity - gate definition files unchanged
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ steps.context.outputs.base }}
+          HEAD_SHA: ${{ steps.context.outputs.head }}
+        run: python -I "$RUNNER_TEMP/trusted/scripts/quality_gate.py" integrity --repo . --base "$BASE" --head "$HEAD_SHA" --out "$REPORTS"
+
+      - name: Upload security gate reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gates-security
+          path: reports/ci/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # ------------------------------------------------------------------------------------------------
+  # Gates A, B, C inputs. The ONLY job that executes the pull request's code (read-only token, no secrets).
+  # Skipped when the dependency gate blocks: a risky requirements file is never installed.
+  # ------------------------------------------------------------------------------------------------
+  gates-tests:
+    name: gates-tests
+    needs: gates-security
+    if: ${{ !cancelled() && needs.gates-security.outputs.dependencies == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the change (no credentials kept)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Prepare the trusted gate engine (target branch copy)
+        env:
+          BASE: ${{ needs.gates-security.outputs.base }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BASE" ] && git cat-file -e "$BASE:scripts/quality_gate.py" 2>/dev/null; then
+            git worktree add --detach "$RUNNER_TEMP/trusted" "$BASE"
+          else
+            git worktree add --detach "$RUNNER_TEMP/trusted" HEAD
+            echo "::warning::Gate engine taken from the change itself (bootstrap or manual run)"
+          fi
+
+      - name: Gate A - Environment (hash-checked install, pip check)
+        run: |
+          set +e
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --require-hashes --only-binary=:all: -r requirements.txt
+          install_exit=$?
+          "$RUNNER_TEMP/venv/bin/python" -m pip check
+          check_exit=$?
+          set -e
+          "$RUNNER_TEMP/venv/bin/python" -I "$RUNNER_TEMP/trusted/scripts/quality_gate.py" environment \
+            --requirements requirements.txt --python-min 3.12 --python-expected "$PYTHON_VERSION" \
+            --install-exit "$install_exit" --pip-check-exit "$check_exit" --out "$REPORTS"
+
+      - name: Run the test suite once (results classified later by the trusted engine)
+        if: ${{ !cancelled() }}
+        run: |
+          set +e
+          mkdir -p "$REPORTS"
+          "$RUNNER_TEMP/venv/bin/python" scripts/verify_start_state.py --expect progress \
+            --json "$REPORTS/test-results.json"
+          echo "{\"run_exit\": $?}" > "$REPORTS/test-run.json"
+          exit 0   # the verdict is Gate B/C in the decision job, not this step's exit code
+
+      - name: AI review report (advisory schema check, if the change contains one)
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ needs.gates-security.outputs.base }}
+        run: |
+          set -euo pipefail
+          files=""
+          if [ -n "$BASE" ]; then
+            files="$(git diff --name-only --diff-filter=AM "$BASE"...HEAD -- ':(glob)reports/**/ai-review*.json' || true)"
+          fi
+          "$RUNNER_TEMP/venv/bin/python" -m agent.review --validate $files --validate-out "$REPORTS/ai-review-advisory.json" \
+            || echo "::notice::AI review report failed its schema check (advisory only; the decision is unaffected)"
+
+      - name: Upload test reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gates-tests
+          path: reports/ci/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # ------------------------------------------------------------------------------------------------
+  # Gate F. REQUIRED STATUS CHECK. Always runs; classifies the test results with the TARGET branch's
+  # inventory and decides PASS/BLOCK. Executes no code from the pull request.
+  # ------------------------------------------------------------------------------------------------
+  quality-gate:
+    name: quality-gate
+    needs: [gates-security, gates-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the change (no credentials kept)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Prepare the trusted gate engine (target branch copy)
+        env:
+          BASE: ${{ needs.gates-security.outputs.base }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BASE" ] && git cat-file -e "$BASE:scripts/quality_gate.py" 2>/dev/null; then
+            git worktree add --detach "$RUNNER_TEMP/trusted" "$BASE"
+          else
+            git worktree add --detach "$RUNNER_TEMP/trusted" HEAD
+            echo "::warning::Gate engine taken from the change itself (bootstrap or manual run)"
+          fi
+
+      - name: Download gate reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/artifacts
+
+      - name: Collect reports (each gate only from the job that owns it)
+        run: |
+          set -euo pipefail
+          mkdir -p "$REPORTS"
+          sec="$RUNNER_TEMP/artifacts/gates-security"
+          tst="$RUNNER_TEMP/artifacts/gates-tests"
+          for f in gate-d-secret-scan.json gate-e-dependency-security.json gate-integrity.json; do
+            if [ -f "$sec/$f" ]; then cp "$sec/$f" "$REPORTS/"; fi
+          done
+          for f in gate-a-environment.json test-results.json test-run.json ai-review-advisory.json; do
+            if [ -f "$tst/$f" ]; then cp "$tst/$f" "$REPORTS/"; fi
+          done
+
+      - name: Gates B and C - classify test results against the trusted inventory
+        if: ${{ needs.gates-tests.result != 'skipped' }}
+        run: |
+          set +e
+          run_exit="$(python -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["run_exit"])' "$REPORTS/test-run.json" 2>/dev/null)"
+          python -I "$RUNNER_TEMP/trusted/scripts/quality_gate.py" tests --results "$REPORTS/test-results.json" \
+            --run-exit "${run_exit:-99}" --out "$REPORTS"
+          exit 0   # the decision step below is the verdict
+
+      - name: Gate F - Final decision
+        env:
+          REQUIRE_INTEGRITY: ${{ github.event_name == 'pull_request' && '--require-integrity' || '' }}
+        run: python -I "$RUNNER_TEMP/trusted/scripts/quality_gate.py" decide --reports "$REPORTS" $REQUIRE_INTEGRITY --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload all quality gate reports (input for local AI review and Day 4 cross-review)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quality-gate-reports
+          path: reports/ci/
+          retention-days: 30

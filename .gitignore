@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# Test / tooling caches
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local runtime data (each working copy has its own database)
+var/
+*.db
+*.db-journal
+
+# Git worktrees created during the labs
+.worktrees/
+
+# Secrets and local settings: never commit
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Raw agent transcripts (reports themselves are committed)
+reports/**/raw/
+# CI reports downloaded from GitHub Actions (artifact quality-gate-reports)
+reports/ci/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

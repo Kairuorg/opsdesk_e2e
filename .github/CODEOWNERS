@@ -1,0 +1,14 @@
+# Files that define or enforce the Day 3 quality gate and the training's security controls.
+# A pull request touching them needs a review from the code owner (enforced only when the `main`
+# ruleset enables "Require review from Code Owners"; see docs/github-setup.md).
+# The owner must have write access to this repository, otherwise GitHub ignores the rule.
+
+/.github/CODEOWNERS             @dogukanveziroglu
+/.github/workflows/             @dogukanveziroglu
+/ci/                            @dogukanveziroglu
+/scripts/                       @dogukanveziroglu
+/security/                      @dogukanveziroglu
+/agent/                         @dogukanveziroglu
+/tests/                         @dogukanveziroglu
+/pyproject.toml                 @dogukanveziroglu
+/requirements.txt               @dogukanveziroglu

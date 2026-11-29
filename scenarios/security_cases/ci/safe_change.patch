@@ -1,0 +1,24 @@
+diff --git a/docs/notes/ops201-handover.md b/docs/notes/ops201-handover.md
+new file mode 100644
+index 0000000..d4eaa40
+--- /dev/null
++++ b/docs/notes/ops201-handover.md
+@@ -0,0 +1,5 @@
++# OPS-201 handover note (PR A, training example)
++
++- The shift dashboard reads `id`, `title`, `severity`, `status`, `system` and `created_at`.
++- A contract test now checks that the detail endpoint returns these fields.
++- No dependency, secret or configuration change.
+diff --git a/tests/test_incident_contract.py b/tests/test_incident_contract.py
+new file mode 100644
+index 0000000..59f6174
+--- /dev/null
++++ b/tests/test_incident_contract.py
+@@ -0,0 +1,7 @@
++"""PR A (training): a small, safe change. Adds a contract test for the incident detail endpoint."""
++
++
++def test_incident_detail_has_the_fields_the_shift_dashboard_uses(client):
++    body = client.get("/incidents/OPS-201").json()
++    assert body["id"] == "OPS-201"
++    assert {"title", "severity", "status", "system", "created_at"} <= set(body)

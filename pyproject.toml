@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "opsdesk-e2e"
+version = "0.1.0"
+description = "Synthetic airport operations incident desk for the Secure Agentic Software Engineering training."
+readme = "README.md"
+requires-python = ">=3.12"
+# Direct dependencies are pinned exactly. The full, transitive, reproducible
+# install set lives in requirements.txt (the standard install path).
+dependencies = [
+    "fastapi==0.165.0",
+    "pydantic==2.14.4",
+    "sqlalchemy==2.1.9",
+    "uvicorn==0.54.0",
+    "mcp==2.3.0",
+    "claude-agent-sdk==0.2.189",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "httpx2==2.16.2",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*", "mcp_server*", "security*", "agent*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Run everything from the project root: `python -m pytest`.
+pythonpath = ["."]
+# --ignore-glob=.env*: never collect secret files (the Claude Code sandbox also denies reading them)
+addopts = "-ra --strict-markers --ignore-glob=.env*"
+markers = [
+    "ops201: OPS-201 acceptance test. Intentionally FAILS in the start version (Day 3, session 4).",
+    "lab_d3_s2: Day 3 session 2 task (permissions / dependency policy). Intentionally FAILS in the start version.",
+    "lab_d3_s3: Day 3 session 3 task (agent review automation). Intentionally FAILS in the start version.",
+    "lab_d3_s4: Day 3 session 4 task (secret rule, CI quality gate). Intentionally FAILS in the start version.",
+    "live: needs a real model, Claude Code, Codex or GitHub. Skipped unless explicitly enabled.",
+    "slow_subprocess: runs the test suite in a subprocess (a few seconds).",
+]

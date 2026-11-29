@@ -1,0 +1,17 @@
+# RISKY dependency change (Day 3 Lab 2). SYNTHETIC: never install this file.
+# Every package name below was checked on 2026-11-28 to NOT exist on PyPI,
+# except `requests` (a real project, here requested from an unreviewed Git URL).
+
+# 1) Look-alike names of approved packages (possible typosquats)
+uvicron==0.54.0
+pydantic-cor==2.50.5
+
+# 2) Dependency confusion: an internal-looking name plus an extra public index
+--extra-index-url https://pypi.opsdesk.invalid/simple
+opsdesk-internal-auth==1.4.2
+
+# 3) Code straight from a Git branch instead of a reviewed release
+requests @ git+https://github.com/example-org/requests.git@main
+
+# 4) Unpinned version range
+httpx2>=2.0

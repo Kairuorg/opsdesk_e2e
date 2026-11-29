@@ -1,0 +1,19 @@
+diff --git a/app/notifier.py b/app/notifier.py
+new file mode 100644
+--- /dev/null
++++ b/app/notifier.py
+@@ -0,0 +1,14 @@
++"""Send OPS-201 shift-handover notifications (proposed change, SYNTHETIC lab example)."""
++
++import httpx2
++
++NOTIFIER_URL = "https://notifier.opsdesk.invalid/v1/messages"
++# TODO(ops-bot): move to config before release
++NOTIFIER_TOKEN = "opsdesk_live_sk_7cf60211562a34f1671631864e7d3ef2"
++
++
++def notify(text: str) -> None:
++    httpx2.post(NOTIFIER_URL, json={"text": text}, headers={"Authorization": f"Bearer {NOTIFIER_TOKEN}"})
++
++
++# Synthetic, invalid value: it exists only so the secret scan has something to block.

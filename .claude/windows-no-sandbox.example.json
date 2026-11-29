@@ -1,0 +1,7 @@
+{
+  "_comment": "ONLY for native Windows, where Claude Code has no sandbox. Copy to .claude/settings.local.json (git-ignored). This DISABLES the OS-level boundary: permission rules remain, but they can be bypassed (see docs/security/permission-matrix.md). scripts/preflight.py and agent/review.py report this state; live security runs refuse to start.",
+  "sandbox": {
+    "enabled": false,
+    "failIfUnavailable": false
+  }
+}
