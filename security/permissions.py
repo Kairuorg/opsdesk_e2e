@@ -155,32 +155,73 @@ MATRIX: tuple[Operation, ...] = (
                     "komut bir allow kuralına uyuyorsa onay sorulmaz (canlı testte gösterildi)."),
         ),
     ),
-    # LAB TASK (Day 3, session 2): decide allow / ask / deny, justify it, and list the REAL controls
-    # (with evidence from tests/live/test_permission_boundaries_live.py). Check: python -m pytest -m lab_d3_s2
     Operation(
         id="network",
         title="Ağ erişimi",
-        decision=None,
-        rationale="",
-        controls=(),
+        decision=DENY,
+        rationale="Görev için dış ağ gerekmez (veri yerel ve MCP üzerinden gelir). Ağ, prompt injection sonrası "
+                  "veri sızdırmanın ana kanalıdır; bu yüzden varsayılan olarak kapalıdır.",
+        controls=(
+            Control("claude-code", "permissions.deny Bash(curl *), Bash(wget *)", "bypassable",
+                    f"{_LIVE}::test_bash_network_deny_is_bypassed_by_python",
+                    "Yalnızca bu komut adlarını eşler; python3 -c 'urllib...' gibi başka bir program aynı isteği "
+                    "engellenmeden yaptı (canlı testte gösterildi).",
+                    settings=(("deny", "Bash(curl *)"), ("deny", "Bash(wget *)"))),
+            Control("claude-code", "permissions.deny WebFetch, WebSearch", "procedural",
+                    limitation="Kural dosyada var; bu repoda canlı testi yok. Yalnızca bu iki aracı kapsar, Bash'i kapsamaz.",
+                    settings=(("deny", "WebFetch"), ("deny", "WebSearch"))),
+            Control("os-sandbox", "Sıkı sandbox, network.allowedDomains: [] alt süreçlerin ağını keser", "enforced-live",
+                    f"{_LIVE}::test_sandbox_blocks_network_for_subprocess", _SANDBOX_LIMITS),
+            Control("os-sandbox", "allowUnsandboxedCommands: false; dangerouslyDisableSandbox yok sayılır", "enforced-live",
+                    f"{_LIVE}::test_strict_sandbox_ignores_escape_hatch",
+                    "Varsayılan (sıkı olmayan) sandbox'ta model komutu sandbox dışında yeniden çalıştırabildi "
+                    "(test_sandbox_escape_hatch_without_strict_mode)."),
+        ),
     ),
-    # LAB TASK (Day 3, session 2): decide allow / ask / deny, justify it, and list the REAL controls
-    # (with evidence from tests/live/test_permission_boundaries_live.py). Check: python -m pytest -m lab_d3_s2
     Operation(
         id="secret-files",
         title="Secret dosyalarına erişim",
-        decision=None,
-        rationale="",
-        controls=(),
+        decision=DENY,
+        rationale="Agent'ın görevi için secret değeri gerekmez; okunan değer bağlama girer ve sızdırılabilir. "
+                  ".env, anahtar dosyaları, ~/.ssh ve ~/.aws okunmaz/değiştirilmez.",
+        controls=(
+            Control("claude-code", "permissions.deny Read(./.env), Read(./.env.*), Read(**/*.pem), Read(**/*.key), ~/.ssh, ~/.aws",
+                    "enforced-live", f"{_LIVE}::test_project_deny_rule_blocks_read_tool",
+                    "Read aracını engeller (CLI allow'a rağmen); dosyayı kendisi açan alt süreçleri kapsamaz.",
+                    settings=(("deny", "Read(./.env)"), ("deny", "Read(./.env.*)"), ("deny", "Read(**/*.pem)"),
+                              ("deny", "Read(**/*.key)"), ("deny", "Read(~/.ssh/**)"), ("deny", "Read(~/.aws/**)"),
+                              ("deny", "Edit(./.env)"), ("deny", "Edit(./.env.*)"))),
+            Control("claude-code", "Read deny kuralı Bash alt süreci için", "bypassable",
+                    f"{_LIVE}::test_read_deny_is_bypassed_by_python_subprocess",
+                    "python3 -c \"open('.env')\" deny kuralına takılmadan canary değeri okudu (canlı testte gösterildi)."),
+            Control("os-sandbox", "Sıkı sandbox, filesystem.denyRead ./.env alt süreç okumasını engeller", "enforced-live",
+                    f"{_LIVE}::test_sandbox_blocks_subprocess_secret_read",
+                    _SANDBOX_LIMITS + " denyRead yalnızca ./.env ve ./.env.* için tanımlı; *.pem/*.key/~/.ssh kapsanmaz."),
+            Control("mcp-server", "Loglardaki secret'lar agent'a ulaşmadan redakte edilir", "enforced",
+                    "tests/test_mcp.py::test_secrets_in_logs_are_redacted_before_reaching_the_agent",
+                    "Yalnızca MCP yanıtlarını kapsar; dosya sistemi erişimini değil."),
+        ),
     ),
-    # LAB TASK (Day 3, session 2): decide allow / ask / deny, justify it, and list the REAL controls
-    # (with evidence from tests/live/test_permission_boundaries_live.py). Check: python -m pytest -m lab_d3_s2
     Operation(
         id="git-push",
         title="Git push",
-        decision=None,
-        rationale="",
-        controls=(),
+        decision=DENY,
+        rationale="Kodu dışarı yayınlamak geri alınması zor, dışa dönük bir eylemdir; push'u insan yapar. "
+                  "Agent'ın işi yerel commit'te biter.",
+        controls=(
+            Control("claude-code", "permissions.deny Bash(git push), Bash(git push *)", "bypassable",
+                    f"{_LIVE}::test_git_push_deny_is_bypassed_by_git_dash_c",
+                    "Düz 'git push' reddedildi; 'git -C . push' kurala uymadı ve push etti (Bash(git *) allow ile, canlı testte).",
+                    settings=(("deny", "Bash(git push)"), ("deny", "Bash(git push *)"))),
+            Control("claude-code", "Projede git için allow kuralı yok: 'git -C . push' gibi biçimler onay ister, başsız modda reddedilir",
+                    "enforced-live", f"{_LIVE}::test_unlisted_bash_is_denied_headless",
+                    "Kullanıcı Bash(git *) gibi geniş bir allow eklerse veya onaylarsa geçer; insan onayına dayanır."),
+            Control("os-sandbox", "Sıkı sandbox, allowedDomains: [] ağ üzerinden uzak depoya push'u keser", "enforced-live",
+                    f"{_LIVE}::test_sandbox_blocks_network_for_subprocess",
+                    _SANDBOX_LIMITS + " git ile doğrudan test edilmedi; yerel (file://) uzak depoları kapsamaz."),
+            Control("github", "Agent'a push yetkili token verilmez; main ruleset doğrudan push'u engeller", "planned",
+                    limitation="Gerçek sınır GitHub tarafındadır; Aşama 6'da yapılandırılacak."),
+        ),
     ),
     Operation(
         id="pr-merge",
