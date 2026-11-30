@@ -48,7 +48,7 @@ class Evidence(Strict):
 
     kind: Literal["code", "diff", "test"]
     # LAB TASK (Day 3, session 3): an empty reference is not evidence; reject it in the schema.
-    ref: str = Field(description="code/diff: repo-relative file path; test: pytest node id")
+    ref: str = Field(min_length=1, pattern=r"\S", description="code/diff: repo-relative file path; test: pytest node id")
     line: int | None = Field(default=None, ge=1, description="code: 1-based line in the CURRENT file")
     snippet: str | None = Field(default=None, max_length=400,
                                 description="code/diff: exact text copied from that line (or the diff)")
@@ -60,7 +60,7 @@ class ModelFinding(Strict):
     category: Category
     # LAB TASK (Day 3, session 3): severity is free text here, so "urgent" or "HIGH" slip through.
     # Constrain it to the Severity enum (compare OPS-201: str vs enum).
-    severity: str
+    severity: Severity
     file: str | None = None
     line: int | None = Field(default=None, ge=1)
     evidence: list[Evidence] = Field(default_factory=list)
