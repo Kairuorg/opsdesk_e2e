@@ -94,10 +94,12 @@ class ReviewWorkspace:
     def cleanup(self) -> None:
         if not self.root.exists():
             return
-        for dirpath, dirnames, _ in os.walk(self.root):
+        for dirpath, dirnames, filenames in os.walk(self.root):
             os.chmod(dirpath, 0o700)
             for name in dirnames:
                 os.chmod(os.path.join(dirpath, name), 0o700)
+            for name in filenames:  # Windows cannot delete read-only files
+                os.chmod(os.path.join(dirpath, name), 0o600)
         shutil.rmtree(self.root, ignore_errors=True)
 
     def __enter__(self) -> "ReviewWorkspace":
