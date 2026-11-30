@@ -47,6 +47,11 @@ SECRET_RULES: tuple[SecretRule, ...] = (
     # Format: https://hooks.opsdesk.invalid/services/T + 8 [0-9A-Z] + /B + 8 [0-9A-Z] + / + 24 [A-Za-z0-9]
     # Check: python -m pytest -m lab_d3_s4
     SecretRule(
+        id="opsdesk-webhook-url",
+        description="OpsDesk webhook URL (training format: https://hooks.opsdesk.invalid/services/T<8>/B<8>/<24>)",
+        pattern=re.compile(r"https://hooks\.opsdesk\.invalid/services/T[0-9A-Z]{8}/B[0-9A-Z]{8}/[A-Za-z0-9]{24}\b"),
+    ),
+    SecretRule(
         id="github-token",
         description="GitHub personal access / OAuth / app token",
         pattern=re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82})\b"),
