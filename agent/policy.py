@@ -85,6 +85,24 @@ class ToolPolicy:
         Until this is done, policy_self_test() fails and live mode refuses to start.
         Check: python -m pytest -m lab_d3_s3
         """
+        candidate = Path(raw)
+        if not candidate.is_absolute():
+            candidate = self.root / candidate
+        try:
+            resolved = candidate.resolve()  # follows symlinks and collapses ``..``
+        except (OSError, RuntimeError) as exc:  # e.g. symlink loop: fail closed
+            return f"path cannot be resolved: {raw} ({exc})"
+        if not resolved.is_relative_to(self.root):
+            return f"path leaves the repository: {raw}"
+        # Lower-case: Windows and macOS file systems are case-insensitive (.GIT == .git).
+        parts = [part.lower() for part in resolved.relative_to(self.root).parts]
+        blocked = next((part for part in parts if part in BLOCKED_DIRS), None)
+        if blocked:
+            return f"path is inside blocked directory '{blocked}': {raw}"
+        for part in parts:
+            secret = next((p for p in SECRET_PATH_PATTERNS if matches_glob(part, p)), None)
+            if secret:
+                return f"secret file pattern '{secret}': {raw}"
         return None
 
     def decide(self, tool_name: str, tool_input: dict[str, Any]) -> Decision:
