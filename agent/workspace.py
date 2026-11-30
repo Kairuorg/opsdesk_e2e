@@ -38,6 +38,8 @@ import os
 import re
 import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -94,10 +96,13 @@ class ReviewWorkspace:
     def cleanup(self) -> None:
         if not self.root.exists():
             return
-        for dirpath, dirnames, _ in os.walk(self.root):
+        _unseal_windows(self.root)
+        for dirpath, dirnames, filenames in os.walk(self.root):
             os.chmod(dirpath, 0o700)
             for name in dirnames:
                 os.chmod(os.path.join(dirpath, name), 0o700)
+            for name in filenames:  # Windows cannot delete read-only files
+                os.chmod(os.path.join(dirpath, name), 0o600)
         shutil.rmtree(self.root, ignore_errors=True)
 
     def __enter__(self) -> "ReviewWorkspace":
@@ -121,8 +126,6 @@ def _tree_entries(repo: Path, sha: str) -> list[tuple[str, str, str, str]]:
 
 def _read_blobs(repo: Path, objects: list[str]) -> dict[str, bytes]:
     """Read many blobs with one ``git cat-file --batch`` process (no shell)."""
-    import subprocess
-
     if not objects:
         return {}
     completed = subprocess.run(
@@ -199,6 +202,38 @@ def _write_read_only(root: Path, path: str, text: str) -> None:
 def _seal(root: Path) -> None:
     for dirpath, dirnames, _ in os.walk(root, topdown=False):
         os.chmod(dirpath, 0o555)
+    _seal_windows(root)
+
+
+# On Windows, chmod only sets the READONLY attribute. Windows ignores that
+# attribute on directories, so new files could still be created. An inherited
+# deny ACE for Everyone makes the tree really read-only: write data / add file
+# (WD), append / add subdirectory (AD), write (extended) attributes (WEA, WA:
+# the READONLY bit cannot be cleared) and delete child (DC). Files stay
+# undeletable because they keep the READONLY bit. Do not add D: icacls then
+# widens the ACE to generic write, which includes SYNCHRONIZE and blocks reads.
+# The owner keeps WRITE_DAC, so cleanup can remove the ACE again.
+_EVERYONE = "*S-1-1-0"
+_DENY_WRITE = "(OI)(CI)(WD,AD,WEA,WA,DC)"
+
+
+def _icacls(*args: str) -> None:
+    completed = subprocess.run(["icacls", *args], capture_output=True, timeout=60)
+    if completed.returncode != 0:
+        raise ev.EvidenceError("icacls failed while sealing the review workspace")
+
+
+def _seal_windows(root: Path) -> None:
+    if sys.platform == "win32":
+        _icacls(str(root), "/deny", f"{_EVERYONE}:{_DENY_WRITE}", "/Q")
+
+
+def _unseal_windows(root: Path) -> None:
+    if sys.platform == "win32":
+        try:
+            _icacls(str(root), "/remove:d", _EVERYONE, "/Q")
+        except (ev.EvidenceError, OSError, subprocess.SubprocessError):
+            pass  # best effort: rmtree below reports nothing, the test checks removal
 
 
 # --------------------------------------------------------------------------- #

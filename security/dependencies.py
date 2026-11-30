@@ -153,7 +153,17 @@ def _check_internal_namespace(line: _Line, name: str) -> list[DependencyFinding]
     ``name`` starts with one of ``INTERNAL_NAMESPACES``. The explanation must
     describe dependency confusion. Check: python -m pytest -m lab_d3_s2
     """
-    return []
+    prefix = next((p for p in INTERNAL_NAMESPACES if name.startswith(p)), None)
+    if prefix is None:
+        return []
+    return [DependencyFinding(
+        "DEP006", BLOCK, line.number, name,
+        f"'{name}' uses the internal namespace '{prefix}'.",
+        "Dependency confusion: an attacker can publish a package with the same internal name on a "
+        "public index (often with a higher version number). If pip can see that index, it may install "
+        "the attacker's package instead of the internal one and run its code at install time. Internal "
+        "packages must only come from the internal index and never be listed in a public-index lock file.",
+    )]
 
 
 def _check_requirement(line: _Line) -> tuple[str | None, list[DependencyFinding]]:

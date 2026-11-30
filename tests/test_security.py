@@ -13,6 +13,7 @@ import random
 import re
 import socket
 import string
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -149,16 +150,30 @@ def test_repository_scan_passes_with_only_documented_allowlisted_findings():
     assert {(f.path, f.rule_id) for f in result.allowlisted} == {(e.path, e.rule_id) for e in SECRET_ALLOWLIST}
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def _deny_read(path: Path) -> None:
+    if sys.platform == "win32":  # chmod cannot remove read access on Windows: deny "read data" with an ACL
+        # (not R: that also denies READ_CONTROL, and the ACE could not be removed)
+        subprocess.run(["icacls", str(path), "/deny", "*S-1-1-0:(RD)", "/Q"], check=True, capture_output=True)
+    else:
+        path.chmod(0)
+
+
+def _allow_read(path: Path) -> None:
+    if sys.platform == "win32":
+        subprocess.run(["icacls", str(path), "/remove:d", "*S-1-1-0", "/Q"], check=True, capture_output=True)
+    else:
+        path.chmod(0o600)
+
+
 def test_unreadable_files_are_reported_not_silently_skipped(tmp_path: Path):
     (tmp_path / "ok.py").write_text("x = 1\n")
     locked = tmp_path / ".env"
     locked.write_text("X=1\n")
-    locked.chmod(0)
+    _deny_read(locked)
     try:
         result = secrets.scan_paths([tmp_path], root=tmp_path)
     finally:
-        locked.chmod(0o600)
+        _allow_read(locked)
     assert result.unreadable == [".env"]
     assert result.scanned == 1
     out = tmp_path / "r.md"
