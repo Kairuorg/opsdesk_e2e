@@ -114,7 +114,15 @@ def test_workspace_is_outside_the_repository_read_only_and_removed(repo):
     view = ws.build_review_workspace(repo, "HEAD")
     assert not view.root.is_relative_to(repo.resolve())
     target = view.root / "app" / "main.py"
-    assert not os.access(target, os.W_OK) and not os.access(view.root / "app", os.W_OK)
+    assert not os.access(target, os.W_OK)
+    # os.access ignores ACLs and, on Windows, the read-only bit of directories:
+    # try the operations themselves.
+    with pytest.raises(PermissionError):
+        target.open("a", encoding="utf-8")
+    with pytest.raises(PermissionError):
+        (view.root / "app" / "new.py").write_text("x", encoding="utf-8")
+    with pytest.raises(PermissionError):
+        target.unlink()
     view.cleanup()
     assert not view.root.exists()
 
