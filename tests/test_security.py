@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import random
 import re
 import socket
 import string
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -149,16 +151,36 @@ def test_repository_scan_passes_with_only_documented_allowlisted_findings():
     assert {(f.path, f.rule_id) for f in result.allowlisted} == {(e.path, e.rule_id) for e in SECRET_ALLOWLIST}
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def _windows_user() -> str:
+    return f"{os.environ['USERDOMAIN']}\\{os.environ['USERNAME']}"
+
+
+def _make_unreadable(path: Path) -> None:
+    if sys.platform == "win32":  # chmod(0) only clears the write bit on Windows; deny reading via the ACL
+        # (RD) = read data only; READ_CONTROL stays allowed so the deny entry can be removed again.
+        subprocess.run(["icacls", str(path), "/deny", f"{_windows_user()}:(RD)", "/Q"],
+                       check=True, capture_output=True)
+    else:
+        path.chmod(0)
+
+
+def _make_readable(path: Path) -> None:
+    if sys.platform == "win32":
+        subprocess.run(["icacls", str(path), "/remove:d", _windows_user(), "/Q"],
+                       check=True, capture_output=True)
+    else:
+        path.chmod(0o600)
+
+
 def test_unreadable_files_are_reported_not_silently_skipped(tmp_path: Path):
     (tmp_path / "ok.py").write_text("x = 1\n")
     locked = tmp_path / ".env"
     locked.write_text("X=1\n")
-    locked.chmod(0)
+    _make_unreadable(locked)
     try:
         result = secrets.scan_paths([tmp_path], root=tmp_path)
     finally:
-        locked.chmod(0o600)
+        _make_readable(locked)
     assert result.unreadable == [".env"]
     assert result.scanned == 1
     out = tmp_path / "r.md"
