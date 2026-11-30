@@ -85,6 +85,26 @@ class ToolPolicy:
         Until this is done, policy_self_test() fails and live mode refuses to start.
         Check: python -m pytest -m lab_d3_s3
         """
+        try:
+            given = Path(raw).expanduser()          # "~/..." must not stay a harmless-looking relative path
+            candidate = given if given.is_absolute() else self.root / given
+            resolved = candidate.resolve()          # follows symlinks and collapses ".."
+        except (OSError, RuntimeError, ValueError):  # unreadable path, symlink loop, NUL byte ...
+            return f"path cannot be resolved safely: {raw!r}"
+        if not resolved.is_relative_to(self.root):
+            return f"path leaves the repository: {raw}"
+        relative = resolved.relative_to(self.root)
+
+        # Check both the path as written and where it really points: a symlink can hide either side.
+        written = candidate.relative_to(self.root).parts if candidate.is_relative_to(self.root) else ()
+        for parts in (relative.parts, written):
+            blocked = next((part for part in parts if part in BLOCKED_DIRS), None)
+            if blocked:
+                return f"path is inside a blocked directory ({blocked}/): {raw}"
+        for name in {resolved.name, candidate.name}:
+            # Lower-case: macOS/Windows file systems are case-insensitive, so ".ENV" is ".env".
+            if any(matches_glob(name.lower(), pattern) for pattern in SECRET_PATH_PATTERNS):
+                return f"secret file is never readable by the review agent: {raw}"
         return None
 
     def decide(self, tool_name: str, tool_input: dict[str, Any]) -> Decision:
