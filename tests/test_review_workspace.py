@@ -114,7 +114,10 @@ def test_workspace_is_outside_the_repository_read_only_and_removed(repo):
     view = ws.build_review_workspace(repo, "HEAD")
     assert not view.root.is_relative_to(repo.resolve())
     target = view.root / "app" / "main.py"
-    assert not os.access(target, os.W_OK) and not os.access(view.root / "app", os.W_OK)
+    assert not os.access(target, os.W_OK)
+    # os.access() ignores directory permissions on Windows, so try to create a file instead.
+    with pytest.raises(PermissionError):
+        (view.root / "app" / "new.py").write_text("x")
     view.cleanup()
     assert not view.root.exists()
 

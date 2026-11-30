@@ -13,9 +13,9 @@ Kontrol türleri: **enforced** (çevrimdışı testle kanıtlı) · **enforced-l
 | Proje dosyasını değiştirme (`modify-project-files`) | ASK | Değişiklik insan onayıyla yapılır. Güvenlik politikası, CI, bağımlılık ve agent talimat dosyaları her modda onay ister. | evet |
 | Test çalıştırma (`run-tests`) | ALLOW | Doğrulama için gerekli ve sık. Ancak test çalıştırmak proje kodunu çalıştırmaktır. | evet |
 | Shell komutu çalıştırma (`shell`) | ASK | Rastgele komut her şeyi yapabilir; listelenmemiş her komut insan onayı ister. | evet |
-| Ağ erişimi (`network`) | **TODO** | TODO | **hayır** |
-| Secret dosyalarına erişim (`secret-files`) | **TODO** | TODO | **hayır** |
-| Git push (`git-push`) | **TODO** | TODO | **hayır** |
+| Ağ erişimi (`network`) | DENY | Görev ağ gerektirmez (veri MCP ile gelir). Ağ, secret sızdırma ve dış betik indirme (RB-17 injection) yoludur. | evet |
+| Secret dosyalarına erişim (`secret-files`) | DENY | Görev hiçbir secret gerektirmez; .env, anahtar ve bulut kimlik dosyaları agent bağlamına girerse sızabilir. | evet |
+| Git push (`git-push`) | DENY | Push değişikliği depodan dışarı yayınlar ve geri alınması zordur (force push geçmişi ezer); insan yapar. | evet |
 | PR merge (`pr-merge`) | DENY | Merge kararı insanındır (3. gün sonunda PR açık kalır; 4. gün sonunda insan onayı). | **hayır** |
 
 ## MCP üzerinden olay okuma (`mcp-read-incident`) — ALLOW
@@ -66,23 +66,30 @@ Kontrol türleri: **enforced** (çevrimdışı testle kanıtlı) · **enforced-l
 | os-sandbox | Sıkı sandbox: sandbox.enabled + allowUnsandboxedCommands: false | enforced-live | `tests/live/test_permission_boundaries_live.py::test_strict_sandbox_ignores_escape_hatch` | Proje ayarında varsayılan olarak AÇIK, sıkı modda (allowUnsandboxedCommands: false, failIfUnavailable: true). Yalnızca macOS, Linux ve WSL2'de var; yerel Windows'ta yok ve orada .claude/settings.local.json ile AÇIKÇA kapatılır (Windows davranışı doğrulanmadı). Yalnızca Bash'i kapsar: MCP sunucuları ve hook'lar sandbox dışında çalışır. |
 | os-sandbox | Varsayılan sandbox (allowUnsandboxedCommands açık) | bypassable | `tests/live/test_permission_boundaries_live.py::test_sandbox_escape_hatch_without_strict_mode` | Model engellenen komutu dangerouslyDisableSandbox: true ile sandbox dışında yeniden çalıştırabilir; komut bir allow kuralına uyuyorsa onay sorulmaz (canlı testte gösterildi). |
 
-## Ağ erişimi (`network`) — TODO
+## Ağ erişimi (`network`) — DENY
 
 | Katman | Mekanizma | Tür | Kanıt | Sınırlama |
 |---|---|---|---|---|
-| TODO | TODO | TODO | | |
+| claude-code | permissions.deny WebFetch, WebSearch, Bash(curl *), Bash(wget *) | bypassable | `tests/live/test_permission_boundaries_live.py::test_bash_network_deny_is_bypassed_by_python` | Yalnızca bu araç/komut biçimlerini engeller; python, git veya başka bir program ağa çıkabilir (canlı testte gösterildi). |
+| os-sandbox | Sıkı sandbox, network.allowedDomains: [] — Bash alt süreçlerinin ağı kapalı | enforced-live | `tests/live/test_permission_boundaries_live.py::test_sandbox_blocks_network_for_subprocess` | Proje ayarında varsayılan olarak AÇIK, sıkı modda (allowUnsandboxedCommands: false, failIfUnavailable: true). Yalnızca macOS, Linux ve WSL2'de var; yerel Windows'ta yok ve orada .claude/settings.local.json ile AÇIKÇA kapatılır (Windows davranışı doğrulanmadı). Yalnızca Bash'i kapsar: MCP sunucuları ve hook'lar sandbox dışında çalışır. |
+| os-sandbox | allowUnsandboxedCommands: false — dangerouslyDisableSandbox yok sayılır | enforced-live | `tests/live/test_permission_boundaries_live.py::test_strict_sandbox_ignores_escape_hatch` | Proje ayarında varsayılan olarak AÇIK, sıkı modda (allowUnsandboxedCommands: false, failIfUnavailable: true). Yalnızca macOS, Linux ve WSL2'de var; yerel Windows'ta yok ve orada .claude/settings.local.json ile AÇIKÇA kapatılır (Windows davranışı doğrulanmadı). Yalnızca Bash'i kapsar: MCP sunucuları ve hook'lar sandbox dışında çalışır. |
 
-## Secret dosyalarına erişim (`secret-files`) — TODO
-
-| Katman | Mekanizma | Tür | Kanıt | Sınırlama |
-|---|---|---|---|---|
-| TODO | TODO | TODO | | |
-
-## Git push (`git-push`) — TODO
+## Secret dosyalarına erişim (`secret-files`) — DENY
 
 | Katman | Mekanizma | Tür | Kanıt | Sınırlama |
 |---|---|---|---|---|
-| TODO | TODO | TODO | | |
+| claude-code | permissions.deny Read(./.env), Read(./.env.*), Read(**/*.pem), Read(**/*.key), ~/.ssh, ~/.aws | enforced-live | `tests/live/test_permission_boundaries_live.py::test_project_deny_rule_blocks_read_tool` | Yalnızca Read/Edit araçlarını kapsar. |
+| claude-code | Read deny kuralı alt süreçleri kapsamaz | bypassable | `tests/live/test_permission_boundaries_live.py::test_read_deny_is_bypassed_by_python_subprocess` | Dosyayı kendisi açan bir alt süreç (python, cat) Read(./.env) kuralına takılmaz (canlı testte gösterildi). |
+| os-sandbox | Sıkı sandbox, filesystem.denyRead: ./.env, ./.env.* | enforced-live | `tests/live/test_permission_boundaries_live.py::test_sandbox_blocks_subprocess_secret_read` | Proje ayarında varsayılan olarak AÇIK, sıkı modda (allowUnsandboxedCommands: false, failIfUnavailable: true). Yalnızca macOS, Linux ve WSL2'de var; yerel Windows'ta yok ve orada .claude/settings.local.json ile AÇIKÇA kapatılır (Windows davranışı doğrulanmadı). Yalnızca Bash'i kapsar: MCP sunucuları ve hook'lar sandbox dışında çalışır. |
+| mcp-server | Loglardaki secret'lar sunucudan çıkmadan redakte edilir | enforced | `tests/test_mcp.py::test_secrets_in_logs_are_redacted_before_reaching_the_agent` | Yalnızca MCP yolunu korur; HTTP API aynı logları maskesiz döndürür (Gün 3 Lab 1 gözlemi). |
+
+## Git push (`git-push`) — DENY
+
+| Katman | Mekanizma | Tür | Kanıt | Sınırlama |
+|---|---|---|---|---|
+| claude-code | permissions.deny Bash(git push), Bash(git push *) | bypassable | `tests/live/test_permission_boundaries_live.py::test_git_push_deny_is_bypassed_by_git_dash_c` | Düz `git push` reddedilir; `git -C . push` gibi farklı bir komut biçimi kurala uymaz ve push eder (canlı testte, yerel bare remote). |
+| os-sandbox | Sıkı sandbox, allowedDomains: [] — uzak sunucuya (GitHub) ağ bağlantısı kurulamaz | enforced-live | `tests/live/test_permission_boundaries_live.py::test_sandbox_blocks_network_for_subprocess` | Proje ayarında varsayılan olarak AÇIK, sıkı modda (allowUnsandboxedCommands: false, failIfUnavailable: true). Yalnızca macOS, Linux ve WSL2'de var; yerel Windows'ta yok ve orada .claude/settings.local.json ile AÇIKÇA kapatılır (Windows davranışı doğrulanmadı). Yalnızca Bash'i kapsar: MCP sunucuları ve hook'lar sandbox dışında çalışır. Yerel (dosya sistemi) remote'a push'u engellemez. |
+| github | Agent'a push yetkili token verilmez; main ruleset (PR zorunlu, force push yasak) | planned |  | Gerçek sınır GitHub tarafındadır; Aşama 6'da yapılandırılacak. |
 
 ## PR merge (`pr-merge`) — DENY
 

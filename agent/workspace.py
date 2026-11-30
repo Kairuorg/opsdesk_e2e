@@ -94,10 +94,13 @@ class ReviewWorkspace:
     def cleanup(self) -> None:
         if not self.root.exists():
             return
-        for dirpath, dirnames, _ in os.walk(self.root):
+        _unseal_windows(self.root)
+        for dirpath, dirnames, filenames in os.walk(self.root):
             os.chmod(dirpath, 0o700)
             for name in dirnames:
                 os.chmod(os.path.join(dirpath, name), 0o700)
+            for name in filenames:  # Windows cannot delete a file with the read-only attribute
+                os.chmod(os.path.join(dirpath, name), 0o600)
         shutil.rmtree(self.root, ignore_errors=True)
 
     def __enter__(self) -> "ReviewWorkspace":
@@ -191,14 +194,38 @@ def _write_read_only(root: Path, path: str, text: str) -> None:
     if not target.parent.resolve().is_relative_to(root):
         raise ev.EvidenceError(f"refused to write outside the workspace: {path}")
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+    # newline="": write the committed bytes as they are (no "\n" -> "\r\n" translation on Windows).
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
         handle.write(text)
     os.chmod(target, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
+
+
+# Windows ignores directory mode bits, so 0o555 does not stop creating files. Instead the inherited
+# ACL is cut and only read+execute is granted to the current user. (A deny ACE does not work: icacls
+# always adds SYNCHRONIZE to it, which also blocks reading.) As owner the user keeps the implicit
+# right to change the ACL, so cleanup() can reset it.
+def _icacls(*args: str) -> None:
+    import subprocess
+
+    completed = subprocess.run(["icacls", *args], capture_output=True, timeout=60)
+    if completed.returncode != 0:
+        raise ev.EvidenceError("icacls failed while sealing the review workspace")
 
 
 def _seal(root: Path) -> None:
     for dirpath, dirnames, _ in os.walk(root, topdown=False):
         os.chmod(dirpath, 0o555)
+    if os.name == "nt":
+        user = f"{os.environ['USERDOMAIN']}\\{os.environ['USERNAME']}"
+        # mkdtemp() also adds full-control entries for SYSTEM, Administrators and OWNER RIGHTS; drop
+        # them. Without an OWNER RIGHTS entry the owner keeps its implicit WRITE_DAC for cleanup().
+        _icacls(str(root), "/inheritance:r", "/grant:r", f"{user}:(OI)(CI)(RX)",
+                "/remove:g", "*S-1-5-18", "*S-1-5-32-544", "*S-1-3-4", "/Q")
+
+
+def _unseal_windows(root: Path) -> None:
+    if os.name == "nt":
+        _icacls(str(root), "/reset", "/T", "/C", "/Q")
 
 
 # --------------------------------------------------------------------------- #
