@@ -64,6 +64,17 @@ class Verifier:
         #   * evidence.snippet appears within +/-_WINDOW lines of it (compare with _norm()).
         # Otherwise a model can "verify" a finding with an invented line or snippet.
         # Check: python -m pytest -m lab_d3_s3
+        if evidence.line is None:
+            return f"code evidence has no line number: {evidence.ref}"
+        if evidence.line > len(lines):
+            return f"line {evidence.line} does not exist in {evidence.ref} ({len(lines)} lines)"
+        snippet = _norm(evidence.snippet or "")
+        if not snippet:
+            return f"code evidence has no snippet to compare: {evidence.ref}:{evidence.line}"
+        start = max(evidence.line - 1 - _WINDOW, 0)
+        window = _norm(" ".join(lines[start:evidence.line + _WINDOW]))  # +/-_WINDOW around the 1-based line
+        if snippet not in window:
+            return f"snippet not found within +/-{_WINDOW} lines of {evidence.ref}:{evidence.line}"
         return None
 
     def check(self, evidence: Evidence) -> str | None:
